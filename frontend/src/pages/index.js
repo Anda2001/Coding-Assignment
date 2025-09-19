@@ -1,45 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Box,
-  CssBaseline,
-  ThemeProvider,
-  createTheme,
-  Fab,
-  Snackbar,
-  Alert
+import { 
+  Container, 
+  Box, 
+  Typography, 
+  Button, 
+  Snackbar, 
+  Alert,
+  Paper,
+  Grid
 } from '@mui/material';
 import { Add as AddIcon } from '@mui/icons-material';
 import EmailSidebar from '../components/EmailSidebar';
 import EmailViewer from '../components/EmailViewer';
 import ComposeEmail from '../components/ComposeEmail';
-import AIPromptModal from '../components/AIPromptModal';
-
-const theme = createTheme({
-  palette: {
-    primary: {
-      main: '#1976d2',
-    },
-    secondary: {
-      main: '#dc004e',
-    },
-  },
-});
+import styles from '../styles/Home.module.css';
 
 export default function Home() {
   const [emails, setEmails] = useState([]);
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [composeOpen, setComposeOpen] = useState(false);
-  const [aiPromptOpen, setAiPromptOpen] = useState(false);
-  const [isAIGenerating, setIsAIGenerating] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
 
-  // Fetch emails from backend
+  useEffect(() => {
+    fetchEmails();
+  }, []);
+
   const fetchEmails = async () => {
     try {
       const response = await fetch('http://localhost:3001/api/emails');
-      const result = await response.json();
-      if (result.success) {
-        setEmails(result.data);
+      if (response.ok) {
+        const data = await response.json();
+        setEmails(data.data || []);
       }
     } catch (error) {
       console.error('Failed to fetch emails:', error);
@@ -47,7 +38,6 @@ export default function Home() {
     }
   };
 
-  // Send email
   const handleSendEmail = async (emailData) => {
     try {
       const response = await fetch('http://localhost:3001/api/emails', {
@@ -57,13 +47,14 @@ export default function Home() {
         },
         body: JSON.stringify(emailData),
       });
-      
-      const result = await response.json();
-      if (result.success) {
+
+      if (response.ok) {
+        const newEmail = await response.json();
+        setEmails(prev => [newEmail.data, ...prev]);
         showSnackbar('Email sent successfully!', 'success');
-        fetchEmails(); // Refresh the email list
+        fetchEmails(); // Refresh the list
       } else {
-        showSnackbar(result.error || 'Failed to send email', 'error');
+        throw new Error('Failed to send email');
       }
     } catch (error) {
       console.error('Failed to send email:', error);
@@ -71,151 +62,118 @@ export default function Home() {
     }
   };
 
-  // AI email generation
-  const handleAIGenerate = async (prompt) => {
-    setIsAIGenerating(true);
-    setAiPromptOpen(false);
-    
-    try {
-      // For now, we'll simulate AI generation with a simple response
-      // In a real implementation, this would call your LLM service
-      const aiResponse = await simulateAIGeneration(prompt);
-      
-      // Open compose dialog with AI-generated content
-      setComposeOpen(true);
-      // You would need to pass this data to the compose dialog
-      // For now, we'll just show a success message
-      showSnackbar('AI email generated! Check the compose dialog.', 'success');
-    } catch (error) {
-      console.error('AI generation failed:', error);
-      showSnackbar('AI generation failed', 'error');
-    } finally {
-      setIsAIGenerating(false);
-    }
+  const handleComposeClick = () => {
+    setComposeOpen(true);
   };
 
-  // Simulate AI generation (replace with actual LLM service call)
-  const simulateAIGeneration = async (prompt) => {
-    // Simulate API delay
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    // Simple logic to determine email type based on prompt
-    const lowerPrompt = prompt.toLowerCase();
-    let subject, body;
-    
-    if (lowerPrompt.includes('meeting') || lowerPrompt.includes('schedule')) {
-      subject = 'Meeting Request';
-      body = `Hi there,\n\nI hope this email finds you well. I would like to schedule a meeting to discuss ${prompt}.\n\nPlease let me know what time works best for you.\n\nBest regards`;
-    } else if (lowerPrompt.includes('follow') || lowerPrompt.includes('check')) {
-      subject = 'Follow-up';
-      body = `Hi there,\n\nI hope you're doing well. I wanted to follow up on ${prompt}.\n\nPlease let me know if you need any additional information.\n\nBest regards`;
-    } else {
-      subject = 'Email';
-      body = `Hi there,\n\n${prompt}\n\nBest regards`;
-    }
-    
-    return { subject, body };
-  };
-
-  const showSnackbar = (message, severity = 'success') => {
-    setSnackbar({ open: true, message, severity });
+  const handleComposeClose = () => {
+    setComposeOpen(false);
   };
 
   const handleEmailSelect = (email) => {
     setSelectedEmail(email);
   };
 
-  const handleComposeClick = () => {
-    setComposeOpen(true);
+  const showSnackbar = (message, severity = 'success') => {
+    setSnackbar({ open: true, message, severity });
   };
 
-  const handleAIClick = () => {
-    setAiPromptOpen(true);
+  const handleSnackbarClose = () => {
+    setSnackbar({ ...snackbar, open: false });
   };
-
-  // Load emails on component mount
-  useEffect(() => {
-    fetchEmails();
-  }, []);
 
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <Box sx={{ display: 'flex', height: '100vh' }}>
-        {/* Sidebar */}
-        <Box sx={{ 
-          width: 300, 
-          borderRight: 1, 
-          borderColor: 'divider',
-          display: 'flex',
-          flexDirection: 'column'
-        }}>
-          <Box sx={{ 
-            p: 2, 
-            borderBottom: 1, 
-            borderColor: 'divider',
-            backgroundColor: 'background.paper'
-          }}>
-            <h2 style={{ margin: 0, fontSize: '1.5rem' }}>Emails</h2>
+    <div className={styles.container}>
+      <Container maxWidth="xl" sx={{ height: '100vh', py: 2 }}>
+        <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+          {/* Header */}
+          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Typography variant="h4" component="h1" sx={{ fontWeight: 'bold' }}>
+              Email App
+            </Typography>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={handleComposeClick}
+              sx={{ borderRadius: 2 }}
+            >
+              Compose
+            </Button>
           </Box>
-          <Box sx={{ flex: 1, overflow: 'hidden' }}>
-            <EmailSidebar
-              emails={emails}
-              selectedEmailId={selectedEmail?.id}
-              onEmailSelect={handleEmailSelect}
-            />
+
+          {/* Main Content */}
+          <Box sx={{ flex: 1, display: 'flex', gap: 2 }}>
+            {/* Sidebar */}
+            <Paper 
+              elevation={2} 
+              sx={{ 
+                width: 300, 
+                height: '100%',
+                overflow: 'hidden',
+                borderRadius: 2
+              }}
+            >
+              <EmailSidebar 
+                emails={emails} 
+                onEmailSelect={handleEmailSelect}
+                selectedEmail={selectedEmail}
+              />
+            </Paper>
+
+            {/* Main Content Area */}
+            <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+              {selectedEmail ? (
+                <Paper elevation={2} sx={{ flex: 1, borderRadius: 2 }}>
+                  <EmailViewer email={selectedEmail} />
+                </Paper>
+              ) : (
+                <Paper 
+                  elevation={2} 
+                  sx={{ 
+                    flex: 1, 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    justifyContent: 'center',
+                    borderRadius: 2
+                  }}
+                >
+                  <Box textAlign="center">
+                    <Typography variant="h6" color="textSecondary" gutterBottom>
+                      Welcome to Email App
+                    </Typography>
+                    <Typography variant="body1" color="textSecondary">
+                      Select an email from the sidebar or compose a new one
+                    </Typography>
+                  </Box>
+                </Paper>
+              )}
+            </Box>
           </Box>
         </Box>
+      </Container>
 
-        {/* Main Content */}
-        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          <EmailViewer email={selectedEmail} />
-        </Box>
+      {/* Compose Dialog */}
+      <ComposeEmail
+        open={composeOpen}
+        onClose={handleComposeClose}
+        onSend={handleSendEmail}
+      />
 
-        {/* Compose FAB */}
-        <Fab
-          color="primary"
-          aria-label="compose"
-          onClick={handleComposeClick}
-          sx={{
-            position: 'fixed',
-            bottom: 16,
-            right: 16,
-          }}
+      {/* Snackbar */}
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={6000}
+        onClose={handleSnackbarClose}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      >
+        <Alert 
+          onClose={handleSnackbarClose} 
+          severity={snackbar.severity}
+          sx={{ width: '100%' }}
         >
-          <AddIcon />
-        </Fab>
-
-        {/* Compose Email Dialog */}
-        <ComposeEmail
-          open={composeOpen}
-          onClose={() => setComposeOpen(false)}
-          onSend={handleSendEmail}
-          onAIGenerate={handleAIClick}
-        />
-
-        {/* AI Prompt Modal */}
-        <AIPromptModal
-          open={aiPromptOpen}
-          onClose={() => setAiPromptOpen(false)}
-          onGenerate={handleAIGenerate}
-          isLoading={isAIGenerating}
-        />
-
-        {/* Snackbar for notifications */}
-        <Snackbar
-          open={snackbar.open}
-          autoHideDuration={6000}
-          onClose={() => setSnackbar({ ...snackbar, open: false })}
-        >
-          <Alert 
-            onClose={() => setSnackbar({ ...snackbar, open: false })} 
-            severity={snackbar.severity}
-          >
-            {snackbar.message}
-          </Alert>
-        </Snackbar>
-      </Box>
-    </ThemeProvider>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+    </div>
   );
 }

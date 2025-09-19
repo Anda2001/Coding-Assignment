@@ -1,4 +1,7 @@
 import EmailDB from '../db/index.js';
+import EmailLLMService from '../services/llm-service.js';
+
+const emailLLMService = new EmailLLMService();
 
 export default async function routes(fastify, options) {
   fastify.get('/ping', async (request, reply) => {
@@ -103,5 +106,103 @@ export default async function routes(fastify, options) {
       fastify.log.error(error);
       return reply.status(500).send({ success: false, error: 'Failed to delete email' });
     }
+  });
+
+  // AI Email Generation (Streaming)
+  fastify.post('/api/ai/generate-email', async (request, reply) => {
+    try {
+      const { prompt, recipientInfo, stream = false } = request.body;
+      
+      if (!prompt) {
+        return reply.status(400).send({ 
+          success: false, 
+          error: 'Prompt is required' 
+        });
+      }
+
+      // If streaming is requested, use SSE
+      if (stream) {
+        reply.raw.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          'Connection': 'keep-alive',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'Cache-Control'
+        });
+
+        try {
+          const result = await emailLLMService.generateEmailStream(prompt, recipientInfo, (chunk) => {
+            reply.raw.write(`data: ${JSON.stringify({ type: 'chunk', content: chunk })}\n\n`);
+          });
+
+          if (result.success) {
+            reply.raw.write(`data: ${JSON.stringify({ type: 'complete', data: result.data })}\n\n`);
+          } else {
+            reply.raw.write(`data: ${JSON.stringify({ type: 'error', error: result.error })}\n\n`);
+          }
+        } catch (error) {
+          reply.raw.write(`data: ${JSON.stringify({ type: 'error', error: 'Streaming failed' })}\n\n`);
+        }
+
+        reply.raw.write('data: [DONE]\n\n');
+        reply.raw.end();
+        return;
+      }
+
+      // Non-streaming fallback
+      const result = await emailLLMService.generateEmail(prompt, recipientInfo);
+      
+      if (result.success) {
+        return { success: true, data: result.data };
+      } else {
+        return reply.status(500).send({ 
+          success: false, 
+          error: result.error || 'AI generation failed' 
+        });
+      }
+    } catch (error) {
+      fastify.log.error(error);
+      return reply.status(500).send({ 
+        success: false, 
+        error: 'Failed to generate AI email' 
+      });
+    }
+  });
+
+  // Streaming endpoint for real-time AI generation
+  fastify.get('/api/ai/stream-email', async (request, reply) => {
+    const { prompt, recipientInfo } = request.query;
+    
+    if (!prompt) {
+      return reply.status(400).send({ 
+        success: false, 
+        error: 'Prompt is required' 
+      });
+    }
+
+    reply.raw.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Cache-Control'
+    });
+
+    try {
+      const result = await emailLLMService.generateEmailStream(prompt, recipientInfo, (chunk) => {
+        reply.raw.write(`data: ${JSON.stringify({ type: 'chunk', content: chunk })}\n\n`);
+      });
+
+      if (result.success) {
+        reply.raw.write(`data: ${JSON.stringify({ type: 'complete', data: result.data })}\n\n`);
+      } else {
+        reply.raw.write(`data: ${JSON.stringify({ type: 'error', error: result.error })}\n\n`);
+      }
+    } catch (error) {
+      reply.raw.write(`data: ${JSON.stringify({ type: 'error', error: 'Streaming failed' })}\n\n`);
+    }
+
+    reply.raw.write('data: [DONE]\n\n');
+    reply.raw.end();
   });
 }
